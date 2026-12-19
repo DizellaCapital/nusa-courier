@@ -2,6 +2,8 @@
 // and the landing grade read from the vertical speed and bank at touchdown.
 // three.js arrives as the classic vendored script and exposes the global THREE.
 
+document.body.dataset.physicsVersion = 'v3-1.15';
+
 export const PHYS = {
   gravity: 9.81,
   maxThrust: 34,
@@ -64,6 +66,7 @@ export function attitude(state) {
  * engineOut, groundDamage.
  */
 export function updateFlight(state, input, dt, world, plane) {
+  document.body.dataset.lastPhysicsDt = String(dt);
   const events = { crashed: false, landed: false, grade: null, engineOut: state.engineOut };
   const forward = forwardOf(state);
   const up = upOf(state);

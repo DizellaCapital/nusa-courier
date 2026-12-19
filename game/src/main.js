@@ -18,7 +18,7 @@ document.body.dataset.phase = 'boot:start';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
+renderer.toneMappingExposure = 0.8;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.domElement.className = 'webgl';
@@ -269,10 +269,15 @@ function showBriefing(index) {
 
 // ---- the loop
 const clock = { last: performance.now() };
+let frameCount = 0;
+let dtSum = 0;
+let lastDt = 0;
+let lastRaw = null;
 
 function update(dt) {
   elapsed += dt;
   const raw = input.read();
+  lastRaw = raw;
 
   if (raw.mute) audio.toggleMute();
   if (raw.camera && mode === 'flying') cycleCamera();
@@ -330,6 +335,12 @@ function update(dt) {
     throttle: state.throttle, onGround: state.onGround, x: state.position.x, z: state.position.z,
     pitch: state.pitch, bank: state.bank, gs: state.groundSpeed,
     keys: input.keys(),
+    dt: Number(dtSum / Math.max(1, frameCount).toFixed(5)),
+    lastDt: Number(lastDt.toFixed(5)),
+    fps: Math.round(frameCount / Math.max(0.001, elapsed)),
+    inp: lastRaw,
+    hold: window.__pitchHold || 0,
+    frames: window.__frames || 0,
   });
 }
 
@@ -369,11 +380,12 @@ window.addEventListener('resize', () => {
 const SHOTS = {
   cover: {
     index: 0,
-    position: [-240, 26, -50],
-    yaw: -Math.PI / 2,
-    pitch: 0.1,
-    speed: 45,
-    throttle: 0.9,
+    position: [-150, 70, -120],
+    yaw: -2.4,
+    bank: 0.14,
+    pitch: -0.04,
+    speed: 46,
+    throttle: 0.75,
     camera: 'chase',
   },
   cockpit: {
@@ -413,7 +425,9 @@ function startShot(name) {
   currentSortie = shot.index;
   sortie = createSortie(shot.index, world);
   state.position.set(...shot.position);
-  state.quaternion.setFromEuler(new THREE.Euler(shot.pitch ?? 0, shot.yaw, 0));
+  const groundY = world.heightAt(state.position.x, state.position.z);
+  state.position.y = Math.max(state.position.y, groundY + 42);
+  state.quaternion.setFromEuler(new THREE.Euler(shot.pitch ?? 0, shot.yaw, shot.bank ?? 0));
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quaternion);
   state.velocity.copy(forward).multiplyScalar(shot.speed);
   state.throttle = shot.throttle;
@@ -423,6 +437,8 @@ function startShot(name) {
   state.engineOut = false;
   state.crashed = false;
   plane.spawn(state.position, shot.yaw);
+  plane.group.quaternion.copy(state.quaternion);
+  plane.group.position.copy(state.position);
   plane.group.visible = true;
   sortie.reset(state, plane);
   if (shot.camera === 'cockpit') {
@@ -437,7 +453,8 @@ function startShot(name) {
   if (name === 'drop') {
     sortie.crate.active = true;
     sortie.crate.landed = false;
-    sortie.crate.position.set(85, 226, 334);
+    const crateGround = world.heightAt(85, 334);
+    sortie.crate.position.set(85, Math.max(226, crateGround + 14), 334);
     sortie.crate.velocity.set(0, -3, 0);
     sortie.crate.angular.set(0.8, 1.4, 0.6);
     const mesh = plane.crate;
@@ -469,6 +486,9 @@ else {
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - clock.last) / 1000));
   clock.last = now;
+  frameCount += 1;
+  dtSum += dt;
+  lastDt = dt;
   try {
     update(dt);
     renderer.render(scene, camera);

@@ -201,20 +201,21 @@ export function createWorld(scene) {
       map: makeGlowTexture('rgba(255,190,120,1)'),
       color: 0xffb060,
       transparent: true,
+      opacity: 0.7,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
     }),
   );
   sunGlow.position.copy(sun.position);
-  sunGlow.scale.setScalar(1200);
+  sunGlow.scale.setScalar(900);
   scene.add(sunGlow);
 
-  const sunLight = new THREE.DirectionalLight(0xffb37a, 1.7);
+  const sunLight = new THREE.DirectionalLight(0xffb37a, 1.4);
   sunLight.position.set(1400, 900, 700);
   scene.add(sunLight);
-  scene.add(new THREE.HemisphereLight(0x7a6aa8, 0x2a3a3a, 0.8));
-  scene.add(new THREE.AmbientLight(0x3a4466, 0.45));
+  scene.add(new THREE.HemisphereLight(0x7a6aa8, 0x2a3a3a, 0.7));
+  scene.add(new THREE.AmbientLight(0x3a4466, 0.35));
 
   // ---- ocean: one big plane, teal, with a slow emissive pulse and a sun glint
   const oceanGeo = new THREE.PlaneGeometry(4000, 4000, 1, 1);
