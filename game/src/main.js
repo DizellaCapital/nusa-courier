@@ -380,10 +380,10 @@ window.addEventListener('resize', () => {
 const SHOTS = {
   cover: {
     index: 0,
-    position: [-150, 70, -120],
-    yaw: -2.4,
-    bank: 0.14,
-    pitch: -0.04,
+    position: [-60, 75, 190],
+    yaw: Math.PI,
+    bank: 0.12,
+    pitch: -0.05,
     speed: 46,
     throttle: 0.75,
     camera: 'chase',
