@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NUSA COURIER</title>
+<script>
+  window.addEventListener('error', function (event) {
+    var el = document.createElement('pre');
+    el.id = 'fatal-error';
+    el.textContent = 'ERROR: ' + event.message + ' @ ' + event.filename + ':' + event.lineno;
+    el.style.cssText = 'position:fixed;z-index:99999;color:#ff8a7a;background:#000;padding:12px;font:14px monospace;';
+    document.body.appendChild(el);
+  });
+</script>
+<style>
+  :root {
+    --amber: #ffb45e;
+    --amber-bright: #ffd9a0;
+    --amber-dim: #c98a45;
+    --ink: #120d07;
+    --line: rgba(255, 180, 94, 0.42);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #0b0910;
+    color: var(--amber);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  canvas.webgl { display: block; }
+
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    z-index: 5;
+  }
+
+  /* heading tape */
+  #tape-wrap {
+    position: absolute;
+    top: 22px;
+    left: 0;
+    right: 0;
+    height: 46px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  }
+  #tape {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    height: 100%;
+  }
+  .tick {
+    position: absolute;
+    top: 0;
+    width: 2px;
+    height: 14px;
+    background: rgba(255, 180, 94, 0.5);
+    transform: translateX(-1px);
+  }
+  .tick.major {
+    width: 3px;
+    height: 24px;
+    background: var(--amber);
+  }
+  .tick span {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--amber-bright);
+  }
+
+  /* altitude and speed blocks */
+  .readout {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 10px 16px 12px;
+    background: linear-gradient(180deg, rgba(18, 13, 8, 0.72), rgba(18, 13, 8, 0.35));
+    border: 1px solid rgba(255, 180, 94, 0.22);
+    border-radius: 3px;
+  }
+  #alt-panel { left: 26px; }
+  #speed-panel { right: 26px; text-align: right; }
+  .readout .label {
+    font-size: 10px;
+    color: var(--amber-dim);
+    letter-spacing: 0.22em;
+  }
+  .readout .value {
+    font-size: 40px;
+    line-height: 1.05;
+    color: var(--amber-bright);
+    font-variant-numeric: tabular-nums;
+  }
+  .readout .unit { font-size: 13px; color: var(--amber-dim); margin-left: 4px; }
+  #velo {
+    font-size: 13px;
+    color: var(--amber);
+    min-height: 16px;
+  }
+  .velo.climb { color: #7fe0b0; }
+  .velo.descent { color: #ff9a6a; }
+
+  /* bottom bars */
+  #bottom-panel {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    width: min(600px, 74vw);
+  }
+  .bar-row { margin-bottom: 7px; }
+  .bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--amber-dim);
+    letter-spacing: 0.18em;
+    margin-bottom: 3px;
+  }
+  .bar {
+    height: 12px;
+    background: rgba(18, 13, 8, 0.78);
+    border: 1px solid rgba(255, 180, 94, 0.3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .bar .fill {
+    height: 100%;
+    width: 60%;
+    background: linear-gradient(90deg, #2f8f8a, #ffb45e);
+    transition: width 0.12s linear;
+  }
+  #fuel-fill { background: linear-gradient(90deg, #2f8f8a, #ffb45e); }
+  #fuel-fill.low { background: linear-gradient(90deg, #a8452f, #ff7a4a); }
+  #hull-lamp {
+    position: absolute;
+    right: 26px;
+    bottom: 26px;
+    font-size: 12px;
+    padding: 8px 12px;
+    border: 1px solid rgba(255, 180, 94, 0.35);
+    background: rgba(18, 13, 8, 0.75);
+    letter-spacing: 0.14em;
+  }
+  #hull-lamp.damaged { color: #ffb45e; border-color: #ffb45e; }
+  #hull-lamp.critical { color: #ff6a4a; border-color: #ff6a4a; animation: pulse 0.8s infinite alternate; }
+  @keyframes pulse { from { opacity: 0.55; } to { opacity: 1; } }
+
+  /* mission readout and event subtitle */
+  #mission-text {
+    position: absolute;
+    right: 26px;
+    top: 82px;
+    max-width: 46vw;
+    text-align: right;
+    font-size: 14px;
+    color: var(--amber-bright);
+    letter-spacing: 0.1em;
+  }
+  #subtitle {
+    position: absolute;
+    left: 50%;
+    bottom: 132px;
+    transform: translateX(-50%);
+    padding: 10px 20px;
+    background: rgba(18, 13, 8, 0.82);
+    border: 1px solid rgba(255, 180, 94, 0.4);
+    font-size: 15px;
+    letter-spacing: 0.14em;
+    color: var(--amber-bright);
+    opacity: 0;
+    transition: opacity 0.25s;
+    white-space: nowrap;
+  }
+  #subtitle.show { opacity: 1; }
+
+  /* cockpit panel */
+  #panel {
+    position: absolute;
+    left: 24px;
+    bottom: 24px;
+    width: 520px;
+    height: 320px;
+    display: none;
+    background: #151109;
+    border: 1px solid rgba(255, 180, 94, 0.5);
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+  }
+
+  /* screens */
+  .screen {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 42%, rgba(24, 16, 10, 0.5), rgba(6, 5, 10, 0.94));
+    padding: 24px;
+  }
+  .screen.hidden { display: none; }
+  .card {
+    width: min(94vw, 680px);
+    max-height: 92vh;
+    overflow: auto;
+    border: 1px solid var(--line);
+    background: rgba(16, 12, 8, 0.94);
+    box-shadow: 0 0 80px rgba(255, 140, 60, 0.14), inset 0 0 60px rgba(255, 140, 60, 0.04);
+    padding: 34px 40px 38px;
+  }
+  .card .kicker {
+    font-size: 11px;
+    letter-spacing: 0.34em;
+    color: var(--amber-dim);
+    text-transform: uppercase;
+  }
+  .card h1 {
+    margin: 8px 0 4px;
+    font-size: clamp(30px, 5vw, 48px);
+    line-height: 1.02;
+    letter-spacing: 0.12em;
+    color: var(--amber-bright);
+    text-transform: uppercase;
+  }
+  .card h2 {
+    margin: 0 0 14px;
+    font-size: 15px;
+    letter-spacing: 0.24em;
+    color: var(--amber);
+    text-transform: uppercase;
+  }
+  .card p, .card li {
+    font-size: 15px;
+    line-height: 1.55;
+    color: #e8c9a2;
+  }
+  .card ul { padding-left: 20px; margin: 12px 0 20px; }
+  .card li { margin: 4px 0; }
+  .controls {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 18px;
+    margin: 18px 0 24px;
+    font-size: 13px;
+    color: #d9b98f;
+  }
+  .controls b { color: var(--amber); font-weight: 600; }
+  button {
+    font: inherit;
+    font-size: 14px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--amber);
+    background: transparent;
+    border: 1px solid var(--amber);
+    padding: 13px 30px;
+    cursor: pointer;
+  }
+  button:hover { background: rgba(255, 180, 94, 0.14); }
+  button.primary { background: rgba(255, 180, 94, 0.16); }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin: 20px 0 26px;
+  }
+  .stat {
+    border: 1px solid rgba(255, 180, 94, 0.25);
+    padding: 12px 14px;
+    background: rgba(255, 180, 94, 0.04);
+  }
+  .stat .k { font-size: 10px; letter-spacing: 0.2em; color: var(--amber-dim); text-transform: uppercase; }
+  .stat .v { font-size: 22px; color: var(--amber-bright); margin-top: 4px; }
+  .debrief-verdict { font-size: 18px; letter-spacing: 0.12em; color: var(--amber-bright); margin: 6px 0 16px; }
+  .debrief-verdict.good { color: #8fe8b8; }
+  .debrief-verdict.bad { color: #ff8a6a; }
+</style>
+</head>
+<body>
+  <div id="hud">
+    <div id="tape-wrap"><div id="tape"></div></div>
+    <div class="readout" id="alt-panel">
+      <div class="label">Altitude</div>
+      <div><span class="value" id="alt-value">0</span><span class="unit">m</span></div>
+      <div id="velo">+0.0</div>
+    </div>
+    <div class="readout" id="speed-panel">
+      <div class="label">Airspeed</div>
+      <div><span class="value" id="speed-value">0</span><span class="unit">kt</span></div>
+      <div class="label" style="margin-top:6px">Heading tape above</div>
+    </div>
+    <div id="bottom-panel">
+      <div class="bar-row">
+        <div class="bar-labels"><span>Throttle</span><span>Fuel</span></div>
+        <div class="bar"><div class="fill" id="throttle-fill" style="width:35%"></div></div>
+        <div class="bar" style="margin-top:4px"><div class="fill" id="fuel-fill" style="width:100%"></div></div>
+      </div>
+    </div>
+    <div id="hull-lamp">HULL 100</div>
+    <div id="mission-text"></div>
+    <div id="subtitle"></div>
+    <canvas id="panel" width="520" height="320"></canvas>
+  </div>
+
+  <div id="title-screen" class="screen">
+    <div class="card">
+      <div class="kicker">An archipelago courier run · three sorties</div>
+      <h1>Nusa<br>Courier</h1>
+      <h2>A bush plane at golden hour</h2>
+      <p>You fly the courier of the islands: thread the rings up the volcano, drop a crate on a raft in the bay, and put down on a short mountain strip before the fuel runs out. Low-poly, flat-shaded, one warm dusk palette.</p>
+      <div class="controls">
+        <b>W / S</b><span>pitch up / down</span>
+        <b>A / D</b><span>roll left / right</span>
+        <b>Q / E</b><span>rudder / yaw</span>
+        <b>Shift / Ctrl</b><span>throttle up / down</span>
+        <b>C</b><span>camera: chase / cockpit / orbit</span>
+        <b>B</b><span>brakes</span>
+        <b>Space</b><span>drop the cargo crate</span>
+        <b>R / M</b><span>restart sortie / mute</span>
+      </div>
+      <button id="start-btn" class="primary">Start flight</button>
+    </div>
+  </div>
+
+  <div id="briefing-screen" class="screen hidden">
+    <div class="card">
+      <div class="kicker" id="briefing-kicker">Sortie 1 / 3</div>
+      <h1 id="briefing-name">Delivery Run</h1>
+      <div id="briefing-body"></div>
+      <button id="fly-btn" class="primary">Fly it</button>
+    </div>
+  </div>
+
+  <div id="debrief-screen" class="screen hidden">
+    <div class="card">
+      <div class="kicker">Sortie debrief</div>
+      <h1 id="debrief-name">Debrief</h1>
+      <div id="debrief-verdict" class="debrief-verdict"></div>
+      <div id="debrief-stats" class="stats"></div>
+      <button id="next-btn" class="primary">Next sortie</button>
+    </div>
+  </div>
+
+  <div id="free-screen" class="screen hidden">
+    <div class="card">
+      <div class="kicker">All three sorties flown</div>
+      <h1>Free flight</h1>
+      <p id="free-body">The archipelago is yours. Fuel is full and the rings are off; take any route you like. R starts a fresh sortie at the coastal strip.</p>
+      <button id="free-btn" class="primary">Back in the cockpit</button>
+    </div>
+  </div>
+
+  <script src="vendor/three.min.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
