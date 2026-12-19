@@ -270,15 +270,10 @@ function showBriefing(index) {
 
 // ---- the loop
 const clock = { last: performance.now() };
-let frameCount = 0;
-let dtSum = 0;
-let lastDt = 0;
-let lastRaw = null;
 
 function update(dt) {
   elapsed += dt;
   const raw = input.read();
-  lastRaw = raw;
 
   if (raw.mute) audio.toggleMute();
   if (raw.camera && mode === 'flying') cycleCamera();
@@ -333,18 +328,6 @@ function update(dt) {
   const missionView = mode === 'free' ? null : { hud: (s) => sortie.def.hud(s, sortie.ctx) };
   hud.update(state, missionView, { grade: lastGrade }, dt);
   audio.update(dt, state, state.airSpeed, state.onGround);
-  document.body.dataset.debug = JSON.stringify({
-    mode, alt: state.position.y, speed: state.airSpeed, fuel: state.fuel,
-    throttle: state.throttle, onGround: state.onGround, x: state.position.x, z: state.position.z,
-    pitch: state.pitch, bank: state.bank, gs: state.groundSpeed,
-    keys: input.keys(),
-    dt: Number(dtSum / Math.max(1, frameCount).toFixed(5)),
-    lastDt: Number(lastDt.toFixed(5)),
-    fps: Math.round(frameCount / Math.max(0.001, elapsed)),
-    inp: lastRaw,
-    hold: window.__pitchHold || 0,
-    frames: window.__frames || 0,
-  });
 }
 
 function handleEvents(events) {
@@ -502,15 +485,8 @@ else {
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - clock.last) / 1000));
   clock.last = now;
-  frameCount += 1;
-  dtSum += dt;
-  lastDt = dt;
-  try {
-    update(dt);
-    renderer.render(scene, camera);
-  } catch (err) {
-    console.error('frame error', err);
-  }
+  update(dt);
+  renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

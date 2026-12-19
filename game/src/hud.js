@@ -3,8 +3,6 @@
 // subtitles, and the cockpit panel canvas — artificial horizon, RPM, fuel,
 // compass rose and annunciator lamps, drawn like flown instruments.
 
-document.body.dataset.hudVersion = 'h2';
-
 const KNOTS = 1.94384;
 const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const DIM = '#7a5c34';

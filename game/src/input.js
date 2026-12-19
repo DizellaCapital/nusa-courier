@@ -56,8 +56,6 @@ export function createInput() {
       restart: held('KeyR'),
       mute: held('KeyM'),
     };
-    window.__frames = (window.__frames || 0) + 1;
-    if (input.pitch !== 0) window.__pitchHold = (window.__pitchHold || 0) + 1;
     return input;
   }
 

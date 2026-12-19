@@ -2,8 +2,6 @@
 // and the landing grade read from the vertical speed and bank at touchdown.
 // three.js arrives as the classic vendored script and exposes the global THREE.
 
-document.body.dataset.physicsVersion = 'v3-1.15';
-
 export const PHYS = {
   gravity: 9.81,
   maxThrust: 34,
@@ -66,7 +64,6 @@ export function attitude(state) {
  * engineOut, groundDamage.
  */
 export function updateFlight(state, input, dt, world, plane) {
-  document.body.dataset.lastPhysicsDt = String(dt);
   const events = { crashed: false, landed: false, grade: null, engineOut: state.engineOut };
   const forward = forwardOf(state);
   const up = upOf(state);
@@ -102,7 +99,7 @@ export function updateFlight(state, input, dt, world, plane) {
   const targetY = groundY + 0.95;
 
   // ---- auto-rotation for takeoff, so the strip cannot be refused
-  if (state.onGround && state.velocity.dot(forward) > 22 && state.throttle > 0.8 && state.position.y < groundY + 3) {
+  if (state.onGround && state.velocity.dot(forward) > 22 && state.throttle > 0.8 && state.position.y < groundY + 3 && state.pitch < 0.45) {
     const qAuto = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.9 * dt, 0, 0, 'XYZ'));
     state.quaternion.multiply(qAuto);
   }
@@ -126,7 +123,7 @@ export function updateFlight(state, input, dt, world, plane) {
 
   // ---- ground contact and handling
   if (state.onGround) {
-    if (state.velocity.y > 1.0) {
+    if (state.velocity.y > 0.2) {
       state.onGround = false; // lifting off
     } else {
       state.position.y = targetY;
