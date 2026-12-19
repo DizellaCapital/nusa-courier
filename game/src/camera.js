@@ -44,6 +44,9 @@ export function createCameraRig(camera) {
     } else if (mode === 'cockpit') {
       desiredPos.copy(state.position).addScaledVector(up, 1.35).addScaledVector(fwd, 2.4);
       desiredLook.copy(desiredPos).addScaledVector(fwd, 60).addScaledVector(up, 1.5);
+    } else if (mode === 'cine') {
+      desiredPos.copy(state.position).add(new THREE.Vector3(-18, 11, -26).applyQuaternion(state.quaternion));
+      desiredLook.copy(state.position);
     } else {
       spherical.radius = 17 + Math.sin(elapsed * 0.4) * 1.5;
       spherical.phi = 1.25;

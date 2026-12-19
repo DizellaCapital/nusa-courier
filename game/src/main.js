@@ -14,6 +14,7 @@ import { createSortie } from './missions.js';
 
 const params = new URLSearchParams(location.search);
 const shotName = params.get('shot');
+let shotFrozen = false;
 document.body.dataset.phase = 'boot:start';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -296,7 +297,9 @@ function update(dt) {
       debriefTimer -= dt * 1000;
       if (debriefTimer <= 0) openDebrief();
     } else {
-      const events = updateFlight(state, buildInput(raw), dt, world, plane);
+      const events = shotFrozen
+        ? { crashed: false, landed: false, grade: null, engineOut: false }
+        : updateFlight(state, buildInput(raw), dt, world, plane);
       handleEvents(events);
       const result = sortie.update(dt, state, events);
       if (result.complete && !pendingDebrief) {
@@ -379,45 +382,52 @@ window.addEventListener('resize', () => {
 // ---- shot scenarios for the four screenshots
 const SHOTS = {
   cover: {
-    index: 0,
-    position: [-60, 75, 190],
-    yaw: Math.PI,
-    bank: 0.12,
-    pitch: -0.05,
-    speed: 46,
-    throttle: 0.75,
-    camera: 'chase',
-  },
-  cockpit: {
-    index: 0,
-    position: [430, 300, 140],
-    yaw: yawTo(150, -140),
-    pitch: -0.02,
-    speed: 45,
-    throttle: 0.6,
-    camera: 'cockpit',
-  },
-  rings: {
-    index: 0,
-    position: [40, 95, -60],
-    yaw: yawTo(45, 34),
-    speed: 52,
-    throttle: 0.8,
-    camera: 'chase',
-  },
-  drop: {
-    index: 1,
-    position: [85, 240, 320],
-    yaw: yawTo(0, 1),
-    speed: 46,
-    throttle: 0.55,
-    camera: 'chase',
-  },
-};
+      index: 0,
+      position: [-60, 75, 190],
+      yaw: Math.PI,
+      bank: 0.12,
+      pitch: -0.05,
+      speed: 46,
+      throttle: 0.75,
+      camera: 'cine',
+      freeze: true,
+    },
+    cockpit: {
+      index: 0,
+      position: [-20, 140, 220],
+          yaw: 2.2,
+          pitch: 0.02,
+      speed: 50,
+      throttle: 0.6,
+      camera: 'cockpit',
+      freeze: true,
+    },
+    rings: {
+      index: 0,
+      position: [40, 110, -60],
+      yaw: yawTo(45, 34),
+      pitch: -0.02,
+      speed: 52,
+      throttle: 0.8,
+      camera: 'cine',
+      freeze: true,
+    },
+    drop: {
+      index: 1,
+      position: [85, 260, 300],
+      yaw: yawTo(0, 1),
+      pitch: 0,
+      speed: 46,
+      throttle: 0.55,
+      camera: 'cine',
+      freeze: true,
+    },
+  };
 
 function startShot(name) {
   const shot = SHOTS[name];
   if (!shot) return;
+  shotFrozen = !!shot.freeze;
   mode = 'flying';
   freeFlight = false;
   pendingDebrief = false;
@@ -445,6 +455,10 @@ function startShot(name) {
     cameraMode = 'cockpit';
     cameraRig.setMode('cockpit');
     hud.setPanelVisible(true);
+  } else if (shot.camera === 'cine') {
+    cameraMode = 'cine';
+    cameraRig.setMode('cine');
+    hud.setPanelVisible(false);
   } else {
     cameraMode = 'chase';
     cameraRig.setMode('chase');
