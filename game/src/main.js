@@ -428,6 +428,8 @@ function startShot(name) {
   const shot = SHOTS[name];
   if (!shot) return;
   shotFrozen = !!shot.freeze;
+  // A screenshot override: ?shot=cover&cam=chase picks the camera for a render.
+  const wantCam = new URLSearchParams(location.search).get('cam') || shot.camera;
   mode = 'flying';
   freeFlight = false;
   pendingDebrief = false;
@@ -451,11 +453,11 @@ function startShot(name) {
   plane.group.position.copy(state.position);
   plane.group.visible = true;
   sortie.reset(state, plane);
-  if (shot.camera === 'cockpit') {
+  if (wantCam === 'cockpit') {
     cameraMode = 'cockpit';
     cameraRig.setMode('cockpit');
     hud.setPanelVisible(true);
-  } else if (shot.camera === 'cine') {
+  } else if (wantCam === 'cine') {
     cameraMode = 'cine';
     cameraRig.setMode('cine');
     hud.setPanelVisible(false);
