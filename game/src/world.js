@@ -56,9 +56,9 @@ export function heightAt(x, z) {
   h += Math.max(-2, roll);
 
   // Two flat strips: the coastal dirt runway and the short mountain strip.
-  const coastal = flatten(x, z, -280, 0, 30, 115, 0, 48);
+  const coastal = flatten(x, z, -280, 0, 55, 130, 0, 20);
   if (coastal !== null) h = coastal;
-  const mountain = flatten(x, z, 580, 0, 19, 85, 240, 34);
+  const mountain = flatten(x, z, 580, 0, 40, 100, 240, 18);
   if (mountain !== null) h = mountain;
   return h;
 }
@@ -425,8 +425,30 @@ export function createWorld(scene) {
     new THREE.ConeGeometry(2.2, 12, 8),
     new THREE.MeshBasicMaterial({ color: 0xf2a03d, side: THREE.DoubleSide }),
   );
+  windsock.geometry.rotateX(Math.PI / 2);
   windsock.position.set(-330, 16, 132);
   scene.add(windsock);
+
+  // a second windsock and beacon on the mountain strip
+  const mountainSock = new THREE.Mesh(
+    new THREE.ConeGeometry(2.0, 11, 8),
+    new THREE.MeshBasicMaterial({ color: 0xf2a03d, side: THREE.DoubleSide }),
+  );
+  mountainSock.geometry.rotateX(Math.PI / 2);
+  mountainSock.position.set(612, 256, 132);
+  scene.add(mountainSock);
+  const mountainPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.3, 16, 6),
+    new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 1 }),
+  );
+  mountainPole.position.set(612, 248, 132);
+  scene.add(mountainPole);
+  const mountainBeacon = new THREE.Mesh(
+    new THREE.SphereGeometry(1.4, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xff5a4a }),
+  );
+  mountainBeacon.position.set(612, 264, 132);
+  scene.add(mountainBeacon);
 
   const numberTexA = makeNumberTexture('27');
   const numberTexB = makeNumberTexture('09');
@@ -456,6 +478,54 @@ export function createWorld(scene) {
   beacon.position.set(-330, 18, 132);
   scene.add(beacon);
 
+  // ---- approach lights: rows of small warm lamps along both strips
+  const lampGeo = new THREE.SphereGeometry(1.1, 6, 4);
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffe2b0 });
+  const addLamps = (cx, y, z0, z1, dx) => {
+    for (let z = z0; z <= z1; z += 20) {
+      for (const s of [-1, 1]) {
+        const lamp = new THREE.Mesh(lampGeo, lampMat);
+        lamp.position.set(cx + s * dx, y, z);
+        scene.add(lamp);
+      }
+    }
+  };
+  addLamps(-280, 1.4, -110, 110, 34);
+  addLamps(580, 241.4, -80, 80, 27);
+
+  // ---- the volcano breathes: a slow smoke plume above the crater rim
+  const plumeTex = makeGlowTexture('rgba(205,200,195,1)');
+  const plume = [];
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: plumeTex, color: 0xb8b2aa, transparent: true, opacity: 0.16, depthWrite: false }),
+    );
+    sprite.position.set(
+      380 + Math.cos(a) * (90 + (i % 5) * 22),
+      350 + (i % 4) * 18,
+      Math.sin(a) * (90 + (i % 5) * 22),
+    );
+    sprite.scale.setScalar(45 + (i % 6) * 16);
+    sprite.userData.base = sprite.position.clone();
+    sprite.userData.i = i;
+    scene.add(sprite);
+    plume.push(sprite);
+  }
+
+  // ---- high clouds for depth
+  const cloudTex = makeGlowTexture('rgba(255,235,215,1)');
+  const clouds = [];
+  for (let i = 0; i < 9; i++) {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: cloudTex, color: 0xf6d9bd, transparent: true, opacity: 0.3, depthWrite: false }),
+    );
+    sprite.position.set(-900 + i * 300 + (i % 3) * 90, 430 + (i % 3) * 130, -600 + (i % 4) * 340);
+    sprite.scale.setScalar(240 + (i % 4) * 120);
+    scene.add(sprite);
+    clouds.push(sprite);
+  }
+
   const wind = new THREE.Vector3(3, 0, -1);
   const tmp = new THREE.Vector3();
 
@@ -465,8 +535,21 @@ export function createWorld(scene) {
     wind.set(3.2 + Math.sin(elapsed * 0.21) * 1.6, 0, -1.4 + Math.cos(elapsed * 0.17) * 1.1);
     const w = wind.clone().normalize();
     windsock.lookAt(windsock.position.clone().add(w));
-    windsock.rotateX(Math.PI / 2);
+    mountainSock.lookAt(mountainSock.position.clone().add(w));
     beacon.material.color.setHex(Math.floor(elapsed * 2) % 2 ? 0xff5a4a : 0x331111);
+    mountainBeacon.material.color.setHex(Math.floor(elapsed * 1.4 + 1) % 2 ? 0xff5a4a : 0x331111);
+    for (const s of plume) {
+      const i = s.userData.i;
+      s.position.y = s.userData.base.y + ((elapsed * 3.2 + i * 5) % 110);
+      s.position.x = s.userData.base.x + Math.sin(elapsed * 0.25 + i) * 10;
+      s.position.z = s.userData.base.z + Math.cos(elapsed * 0.2 + i * 1.7) * 8;
+      s.scale.setScalar((45 + (i % 6) * 16) * (1 + 0.08 * Math.sin(elapsed * 0.8 + i)));
+      s.material.opacity = 0.1 + 0.07 * (0.5 + 0.5 * Math.sin(elapsed * 0.6 + i));
+    }
+    for (const c of clouds) {
+      c.position.x = ((c.position.x + elapsed * 4) % 2400 + 2400) % 2400 - 1200;
+      c.material.opacity = 0.22 + 0.1 * (0.5 + 0.5 * Math.sin(elapsed * 0.3 + c.position.y));
+    }
     // Rings: light up when the aircraft passes through them.
     if (planePos) {
       for (const ring of rings) {

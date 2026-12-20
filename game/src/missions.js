@@ -22,6 +22,7 @@ export const SORTIES = [
     number: 1,
     briefing: [
       'Take off from the coastal dirt strip and fly east up the valley.',
+      'Hold the nose down until the speed passes 55 knots, then ease up.',
       'Thread the five glowing rings. Each ring chimes when you pass through it.',
       'Then put down on the short mountain strip before the fuel runs out.',
     ],
@@ -44,8 +45,9 @@ export const SORTIES = [
     number: 2,
     briefing: [
       'Fly from the coastal strip south across the bay to 150 metres or more.',
+      'The loaded crate costs thrust and lift; dropping early makes the plane quicker.',
       'Release the crate with Space over the target raft. It tumbles on the water or the raft.',
-      'Score is the crate distance to the bullseye; then land anywhere to finish the sortie.',
+      'Score is the crate distance to the bullseye; then land to finish the sortie.',
     ],
     hint: 'DROP THE CRATE ON THE RAFT',
     hud(state, ctx) {
@@ -58,10 +60,13 @@ export const SORTIES = [
       }
       if (!ctx.crate.landed) return 'CRATE DOWN · WATCH IT LAND';
       const d = ctx.crate.distance;
-      return `CRATE ${d < 40 ? 'ON THE RAFT' : `${d.toFixed(0)} M OFF TARGET`}`;
+      const onGround = state.onGround;
+      return !onGround
+        ? `CRATE ${d < 40 ? 'ON THE RAFT' : `${d.toFixed(0)} M OFF TARGET`} · LAND TO FINISH`
+        : `CRATE ${d < 40 ? 'ON THE RAFT' : `${d.toFixed(0)} M OFF TARGET`}`;
     },
     complete(ctx, state) {
-      return ctx.crate.landed;
+      return ctx.crate.landed && state.onGround;
     },
   },
   {
@@ -70,6 +75,7 @@ export const SORTIES = [
     number: 3,
     briefing: [
       'Take off from the mountain strip and cross the islands to the coastal strip.',
+      'Hold the nose down until 55 knots, then ease up for the climb.',
       'Crosswinds gust and the approach is tight: a stabilized, flapped landing scores best.',
       'Land on the coastal dirt strip. Wind gusts bend the windsock and push you around.',
     ],
@@ -99,6 +105,7 @@ export function createSortie(index, world) {
   let started = false;
   let startTime = 0;
   let ringsHit = 0;
+  let ringTight = 0;
   let drops = 0;
   let landingGrade = null;
   let wind = { x: 0, z: 0 };
@@ -131,6 +138,7 @@ export function createSortie(index, world) {
     startTime = performance.now() / 1000;
     landingGrade = null;
     ringsHit = 0;
+    ringTight = 0;
     drops = 0;
     plane.crate.visible = false;
   }
@@ -185,6 +193,7 @@ export function createSortie(index, world) {
     if (def.id === 'delivery') {
       const ring = world.rings[ringIndex];
       if (ring && ring.active) {
+        ringTight += Math.max(0, ring.position.distanceTo(state.position) - 18);
         ringIndex += 1;
         ringsHit += 1;
       }
@@ -199,12 +208,15 @@ export function createSortie(index, world) {
   function debrief(state, events) {
     const elapsed = Math.max(0, performance.now() / 1000 - startTime);
     const grade = events.grade ?? state.touchdownGrade ?? '—';
-    const score = Math.round(
-      (def.id === 'delivery' ? ringsHit * 100 : def.id === 'drop' ? Math.max(0, 1000 - crate.distance * 8) : 0)
-      + (grade === 'FLAIR' ? 300 : grade === 'SMOOTH' ? 200 : grade === 'HARD' ? 80 : 0)
-      + state.fuel * 20
-      + state.hull * 10,
-    );
+    const ringScore = def.id === 'delivery'
+      ? ringsHit * 100 + Math.max(0, 260 - ringTight)
+      : 0;
+    const crateScore = def.id === 'drop' ? Math.max(0, 1000 - crate.distance * 8) : 0;
+    const landScore = grade === 'FLAIR' ? 300 : grade === 'SMOOTH' ? 200 : grade === 'HARD' ? 80 : 0;
+    const fuelScore = state.fuel * 20;
+    const hullScore = state.hull * 10;
+    const timeScore = Math.max(0, 240 - elapsed);
+    const score = Math.round(ringScore + crateScore + landScore + fuelScore + hullScore + timeScore);
     return {
       id: def.id,
       name: def.name,
@@ -213,9 +225,12 @@ export function createSortie(index, world) {
       hull: state.hull,
       grade: events.grade ?? null,
       ringsHit,
+      ringTight,
       crateDistance: crate.distance,
       crateLanded: crate.landed,
       drops,
+      trackOffset: state.touchdownOffset,
+      scores: { ring: Math.round(ringScore), crate: Math.round(crateScore), landing: Math.round(landScore), fuel: Math.round(fuelScore), hull: Math.round(hullScore), time: Math.round(timeScore) },
       score: def.complete(ctx, state) ? score : 0,
       complete: def.complete(ctx, state),
       failed: state.crashed,

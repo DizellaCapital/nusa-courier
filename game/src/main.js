@@ -30,10 +30,10 @@ const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerH
 
 const world = createWorld(scene);
 document.body.dataset.phase = 'boot:world';
-const plane = createPlane();
+const plane = createPlane(scene);
 scene.add(plane.group);
 document.body.dataset.phase = 'boot:plane';
-const cameraRig = createCameraRig(camera);
+const cameraRig = createCameraRig(camera, world);
 const input = createInput();
 const audio = createAudio();
 const hud = createHUD({
@@ -47,15 +47,16 @@ const hud = createHUD({
   hullLamp: document.getElementById('hull-lamp'),
   missionText: document.getElementById('mission-text'),
   subtitle: document.getElementById('subtitle'),
+  warning: document.getElementById('warning'),
   panel: document.getElementById('panel'),
   panelCtx: document.getElementById('panel').getContext('2d'),
 });
 document.body.dataset.phase = 'boot:hud';
 
 const STARTS = [
-  { x: -280, y: 0, z: -70, yaw: -Math.PI / 2 },
-  { x: -280, y: 0, z: -70, yaw: -Math.PI / 2 },
-  { x: 580, y: 240, z: 40, yaw: Math.PI / 2 },
+  { x: -280, y: 0, z: -70, yaw: Math.PI },
+  { x: -280, y: 0, z: -70, yaw: Math.PI },
+  { x: 580, y: 240, z: 40, yaw: Math.PI },
 ];
 
 const state = createState(new THREE.Vector3(STARTS[0].x, STARTS[0].y, STARTS[0].z), STARTS[0].yaw);
@@ -136,6 +137,7 @@ function buildInput(raw) {
     throttleUp: raw.throttleUp,
     throttleDown: raw.throttleDown,
     brakes: raw.brakes,
+    flaps: raw.flaps,
   };
 }
 
@@ -197,10 +199,19 @@ function openDebrief() {
     ['Landing', stats.grade ?? '—'],
     ['Rings', defRings(stats)],
     ['Crate off target', stats.crateLanded ? `${stats.crateDistance.toFixed(0)} m` : 'not dropped'],
+    ['Ring tight', stats.ringTight ? `${Math.round(stats.ringTight)} m` : '—'],
+    ['Track offset', stats.trackOffset ? `${Math.abs(stats.trackOffset).toFixed(1)} m` : '—'],
   ];
   statsEl.innerHTML = rows
     .map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`)
     .join('');
+  if (stats.scores) {
+    const parts = Object.entries(stats.scores).map(([k, v]) => `${k} ${v}`).join(' · ');
+    statsEl.insertAdjacentHTML(
+      'beforeend',
+      `<div class="stat" style="grid-column:1/-1"><div class="k">Score breakdown</div><div class="v" style="font-size:14px;line-height:1.4">${parts}</div></div>`,
+    );
+  }
 
   if (currentSortie < 2) {
     nextBtn.textContent = 'Next sortie';
@@ -264,6 +275,7 @@ function showBriefing(index) {
   document.getElementById('briefing-body').innerHTML =
     `<ul>${def.briefing.map((line) => `<li>${line}</li>`).join('')}</ul>` +
     `<p style="color:var(--amber-bright)">Objective: ${def.hint}</p>` +
+    `<p style="font-size:13px;color:var(--amber-dim)">Score: ring tightness / crate distance / landing grade / fuel left / hull / time. A hard arrival damages the hull; the sortie is lost only when the hull reaches zero.</p>` +
     `<div class="controls"><b>Throttle</b><span>Shift up / Ctrl down</span><b>Landing</b><span>touch down under 1.5 m/s vertical speed for a smooth grade</span></div>`;
   showScreen('briefing');
 }
@@ -292,9 +304,15 @@ function update(dt) {
       debriefTimer -= dt * 1000;
       if (debriefTimer <= 0) openDebrief();
     } else {
-      const events = shotFrozen
-        ? { crashed: false, landed: false, grade: null, engineOut: false }
-        : updateFlight(state, buildInput(raw), dt, world, plane);
+      let events;
+      if (shotFrozen) {
+        // Frozen renders still show a live instrument panel, prop and flame.
+        state.airSpeed = state.velocity.length();
+        plane.update(dt, state.throttle, state.hull, state.airSpeed, false, state.engineOut);
+        events = { crashed: false, landed: false, grade: null, engineOut: false };
+      } else {
+        events = updateFlight(state, buildInput(raw), dt, world, plane);
+      }
       handleEvents(events);
       const result = sortie.update(dt, state, events);
       if (result.complete && !pendingDebrief) {
@@ -349,10 +367,19 @@ function handleEvents(events) {
     hud.say(text, 3200);
     audio.thud();
   }
+  if (events.groundDamage && !events.landed && !events.crashed) {
+    hud.say(`DAMAGE −${Math.round(events.groundDamage)}% HULL`, 1800);
+    audio.thud();
+  }
   if (events.crashed) {
-    plane.explode();
+    plane.explode(scene);
+    cameraRig.setShake(1.4);
     audio.thud();
     hud.say('CRASH — HULL LOST', 2600);
+  } else if (events.groundDamage) {
+    cameraRig.setShake(0.4 + events.groundDamage / 120);
+  } else if (events.landed && (events.grade === 'HARD' || events.grade === 'GEAR')) {
+    cameraRig.setShake(0.55);
   }
 }
 
@@ -366,8 +393,8 @@ window.addEventListener('resize', () => {
 const SHOTS = {
   cover: {
       index: 0,
-      position: [-60, 75, 190],
-      yaw: Math.PI,
+      position: [-40, 90, 140],
+      yaw: yawTo(-170 + 40, 0 - 140),
       bank: 0.12,
       pitch: -0.05,
       speed: 46,
@@ -377,18 +404,18 @@ const SHOTS = {
     },
     cockpit: {
       index: 0,
-      position: [-20, 140, 220],
-          yaw: 2.2,
-          pitch: 0.02,
-      speed: 50,
+      position: [-120, 130, 140],
+      yaw: yawTo(-280 + 120, 0 - 140),
+      pitch: -0.05,
+      speed: 55,
       throttle: 0.6,
       camera: 'cockpit',
       freeze: true,
     },
     rings: {
       index: 0,
-      position: [40, 110, -60],
-      yaw: yawTo(45, 34),
+      position: [150, 140, -120],
+      yaw: yawTo(-95 - 150, 6 + 120),
       pitch: -0.02,
       speed: 52,
       throttle: 0.8,
@@ -402,7 +429,7 @@ const SHOTS = {
       pitch: 0,
       speed: 46,
       throttle: 0.55,
-      camera: 'cine',
+      camera: 'dropcam',
       freeze: true,
     },
   };
@@ -443,6 +470,10 @@ function startShot(name) {
   } else if (wantCam === 'cine') {
     cameraMode = 'cine';
     cameraRig.setMode('cine');
+    hud.setPanelVisible(false);
+  } else if (wantCam === 'dropcam') {
+    cameraMode = 'dropcam';
+    cameraRig.setMode('dropcam');
     hud.setPanelVisible(false);
   } else {
     cameraMode = 'chase';

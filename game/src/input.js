@@ -7,11 +7,13 @@ const PREVENT = new Set([
 
 export function createInput() {
   const keys = new Set();
+  const pressed = new Set();
   const mouse = { down: false, x: 0, y: 0, dx: 0, dy: 0, px: 0, py: 0 };
 
   window.addEventListener('keydown', (event) => {
     if (PREVENT.has(event.code)) event.preventDefault();
     keys.add(event.code);
+    pressed.add(event.code);
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   window.addEventListener('blur', () => keys.clear());
@@ -44,6 +46,8 @@ export function createInput() {
   const held = (code) => keys.has(code);
 
   function read() {
+    const cameraPressed = pressed.delete('KeyC');
+    const restartPressed = pressed.delete('KeyR');
     const input = {
       pitch: (held('KeyW') || held('ArrowUp') ? 1 : 0) - (held('KeyS') || held('ArrowDown') ? 1 : 0),
       roll: (held('KeyD') || held('ArrowRight') ? 1 : 0) - (held('KeyA') || held('ArrowLeft') ? 1 : 0),
@@ -52,9 +56,10 @@ export function createInput() {
       throttleDown: held('ControlLeft') || held('ControlRight'),
       brakes: held('KeyB'),
       drop: held('Space'),
-      camera: held('KeyC'),
-      restart: held('KeyR'),
-      mute: held('KeyM'),
+      camera: cameraPressed,
+      restart: restartPressed,
+      mute: pressed.delete('KeyM'),
+      flaps: held('KeyF'),
     };
     return input;
   }

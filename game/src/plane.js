@@ -60,7 +60,7 @@ function makeCrateTexture() {
   return tex;
 }
 
-export function createPlane() {
+export function createPlane(scene) {
   const group = new THREE.Group();
   group.name = 'nusa-courier';
 
@@ -124,6 +124,18 @@ export function createPlane() {
     group.add(tip);
   }
 
+  // trailing-edge flaps: hinged at the wing's back, they drop for the landing approach
+  const flapL = new THREE.Group();
+  flapL.position.set(-3.4, 0.42, -0.55);
+  const flapLMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.34, 2.6), teal);
+  flapLMesh.geometry.translate(0, 0, -1.3);
+  flapL.add(flapLMesh);
+  group.add(flapL);
+  const flapR = flapL.clone();
+  flapR.position.x = 3.4;
+  group.add(flapR);
+  const flapTarget = { l: 0, r: 0 };
+
   // tail: stabilizer and fin
   const stab = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.4, 2.2), teal);
   stab.position.set(0, 1.25, -4.5);
@@ -164,6 +176,32 @@ export function createPlane() {
   disc.position.z = 0.05;
   prop.add(disc);
   group.add(prop);
+
+  // engine flame and nav lights: the aircraft reads as a machine, not a model
+  const flame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.55, 2.6, 8),
+    new THREE.MeshBasicMaterial({
+      color: 0xffb060,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  flame.position.set(0, 1.02, -5.7);
+  flame.rotation.x = Math.PI / 2;
+  group.add(flame);
+
+  const navMat = (color) => new THREE.MeshBasicMaterial({ color });
+  const navRed = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4), navMat(0xff4433));
+  navRed.position.set(-9.1, 0.8, 0.75);
+  const navGreen = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4), navMat(0x44ff66));
+  navGreen.position.set(9.1, 0.8, 0.75);
+  const navWhite = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4), navMat(0xffffff));
+  navWhite.position.set(0, 1.25, -8.6);
+  const strobes = [navRed, navGreen, navWhite];
+  group.add(navRed, navGreen, navWhite);
 
   // tundra wheels and struts
   const wheelGeo = new THREE.CylinderGeometry(1.05, 1.05, 0.85, 14);
@@ -233,29 +271,67 @@ export function createPlane() {
   crate.visible = false;
   group.add(crate);
 
-  const explosion = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: makeSmokeTexture(),
-      color: 0xffb060,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
-  );
-  explosion.scale.setScalar(1);
-  explosion.visible = false;
-  group.add(explosion);
-
   const tmp = new THREE.Vector3();
+  let wreck = null;
+
+  function makeWreck() {
+    const built = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.55, 6.4, 10), cream);
+    body.rotation.x = Math.PI / 2;
+    body.position.z = 0.3;
+    built.add(body);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.42, 2.7), teal);
+    wing.position.set(0, 0.62, 0.75);
+    built.add(wing);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.6, 2.6), red);
+    fin.position.set(0, 2.15, -4.45);
+    built.add(fin);
+    const stab = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.4, 2.2), teal);
+    stab.position.set(0, 1.25, -4.5);
+    built.add(stab);
+    for (const side of [-1, 1]) {
+      const wheel = new THREE.Mesh(wheelGeo, tire);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(side * 2.75, -1.55, 1.05);
+      built.add(wheel);
+    }
+    const fire = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: smokeTex,
+        color: 0xff8a3a,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    fire.scale.setScalar(5);
+    built.add(fire);
+    const smokes = [];
+    for (let i = 0; i < 12; i++) {
+      const s = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0.55, depthWrite: false }),
+      );
+      s.position.set((Math.random() - 0.5) * 8, Math.random() * 4, (Math.random() - 0.5) * 6);
+      s.scale.setScalar(2 + Math.random() * 4);
+      built.add(s);
+      smokes.push(s);
+    }
+    return { group: built, fire, smokes, t: 0 };
+  }
 
   function spawn(position, headingY) {
     group.position.copy(position);
     group.rotation.set(0, headingY, 0);
     group.quaternion.setFromEuler(new THREE.Euler(0, headingY, 0));
     crate.visible = false;
-    explosion.visible = false;
-    explosion.material.opacity = 0;
+    flame.material.opacity = 0;
+    flapL.rotation.x = 0;
+    flapR.rotation.x = 0;
+    if (wreck) {
+      if (scene) scene.remove(wreck.group);
+      wreck = null;
+    }
     for (const s of smoke) {
       s.visible = false;
       s.material.opacity = 0;
@@ -268,16 +344,35 @@ export function createPlane() {
     crate.rotation.set(0, 0, 0);
   }
 
-  function explode() {
+  function explode(sceneArg) {
+    if (wreck) return;
+    const host = sceneArg || scene;
+    wreck = makeWreck();
+    wreck.group.position.copy(group.position);
+    wreck.group.quaternion.copy(group.quaternion);
+    if (host) host.add(wreck.group);
     group.visible = false;
-    explosion.visible = true;
-    explosion.position.copy(group.position);
   }
 
-  function update(dt, thrust, damage, airSpeed) {
-    const rpm = 0.15 + thrust * 3.4;
+  function update(dt, thrust, damage, airSpeed, flaps, engineOut) {
     prop.rotation.z += dt * (8 + thrust * 55);
     disc.material.opacity = Math.min(0.5, 0.06 + thrust * 0.42);
+
+    const flameOn = thrust > 0.12 && !engineOut;
+    flame.visible = flameOn;
+    if (flameOn) {
+      const s = 0.7 + thrust * 1.5;
+      flame.scale.set(s, s * (1.1 + thrust * 1.4), s);
+      flame.material.opacity = 0.55 + thrust * 0.35;
+    }
+
+    const blink = (Math.sin(performance.now() * 0.006) > 0.55) ? 1 : 0;
+    for (const s of strobes) s.visible = blink > 0.5 && thrust > 0.1;
+
+    const flapGoal = flaps ? -0.55 : 0;
+    const flapK = 1 - Math.exp(-4 * dt);
+    flapL.rotation.x += (flapGoal - flapL.rotation.x) * flapK;
+    flapR.rotation.x += (flapGoal - flapR.rotation.x) * flapK;
 
     const smoking = damage < 72 && thrust > 0.22;
     if (smoking) {
@@ -308,6 +403,20 @@ export function createPlane() {
         s.visible = false;
         s.material.opacity = 0;
       }
+    }
+
+    if (wreck) {
+      wreck.t += dt;
+      wreck.group.position.y -= dt * 1.4;
+      wreck.group.rotation.y += dt * 0.35;
+      wreck.fire.material.opacity = Math.max(0, 0.9 * (1 - wreck.t / 2.2));
+      wreck.fire.scale.setScalar(4 + wreck.t * 1.6);
+      for (const s of wreck.smokes) {
+        s.position.y += dt * (1.5 + Math.random());
+        s.material.opacity = Math.max(0, 0.55 * (1 - wreck.t / 4));
+      }
+      if (wreck.t > 4.5 && scene) scene.remove(wreck.group);
+      wreck = null;
     }
     void airSpeed;
   }

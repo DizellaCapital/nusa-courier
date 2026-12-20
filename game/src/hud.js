@@ -10,7 +10,7 @@ const DIM = '#7a5c34';
 export function createHUD(elements) {
   const {
     hud, tape, altValue, veloValue, speedValue, throttleFill, fuelFill, hullLamp,
-    missionText, subtitle, panel, panelCtx,
+    missionText, subtitle, panel, panelCtx, warning,
   } = elements;
 
   const PX_PER_DEG = 3.4;
@@ -57,6 +57,14 @@ export function createHUD(elements) {
     subtitle.classList.add('show');
   }
 
+  function warningFor(state) {
+    if (state.engineOut) return 'ENGINE OUT — GLIDE';
+    if (state.fuel < 12) return 'FUEL LOW — LAND NOW';
+    if (!state.onGround && state.airSpeed > 0 && state.airSpeed < 26) return 'STALL — PUSH OVER';
+    if (state.hull < 25) return 'HULL CRITICAL';
+    return '';
+  }
+
   function update(state, mission, events, dt) {
     const now = performance.now();
     const heading = headingOf(state);
@@ -67,10 +75,16 @@ export function createHUD(elements) {
     lastVario = lastAlt === 0 ? 0 : (alt - lastAlt) / Math.max(dt, 0.001);
     lastAlt = alt;
     const v = Math.max(-30, Math.min(30, lastVario));
-    veloValue.textContent = `${v >= 0 ? '+' : ''}${v.toFixed(1)}`;
+    veloValue.textContent = `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}`;
     veloValue.className = 'velo' + (v > 2.5 ? ' climb' : v < -2.5 ? ' descent' : '');
 
-    speedValue.textContent = String(Math.round(state.airSpeed * KNOTS));
+    const airSpeed = state.airSpeed > 0 ? state.airSpeed : state.velocity.length();
+    speedValue.textContent = String(Math.round(airSpeed * KNOTS));
+    if (warning) {
+      const text = warningFor(state);
+      warning.textContent = text;
+      warning.classList.toggle('show', Boolean(text));
+    }
 
     throttleFill.style.width = `${state.throttle * 100}%`;
     fuelFill.style.width = `${state.fuel}%`;
