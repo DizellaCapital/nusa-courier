@@ -355,7 +355,7 @@ export function createWorld(scene) {
       }),
     );
     glow.position.copy(mesh.position);
-    glow.scale.setScalar(190);
+    glow.scale.setScalar(44);
     scene.add(mesh, glow);
     return { mesh, glow, position: new THREE.Vector3(x, y, z), active: false, index: i };
   });

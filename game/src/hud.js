@@ -27,6 +27,7 @@ export function createHUD(elements) {
     for (let h = -720; h <= 720; h += 5) {
       const tick = document.createElement('div');
       tick.className = 'tick' + (h % 30 === 0 ? ' major' : '');
+      tick.style.left = `${(h + 720) * PX_PER_DEG}px`;
       if (h % 30 === 0) {
         const label = document.createElement('span');
         const deg = ((h % 360) + 360) % 360;
@@ -60,7 +61,8 @@ export function createHUD(elements) {
   function warningFor(state) {
     if (state.engineOut) return 'ENGINE OUT — GLIDE';
     if (state.fuel < 12) return 'FUEL LOW — LAND NOW';
-    if (!state.onGround && state.airSpeed > 0 && state.airSpeed < 26) return 'STALL — PUSH OVER';
+    if (!state.onGround && (state.airSpeed > 0 ? state.airSpeed : state.velocity.length()) > 0
+      && (state.airSpeed > 0 ? state.airSpeed : state.velocity.length()) < 26) return 'STALL — PUSH OVER';
     if (state.hull < 25) return 'HULL CRITICAL';
     return '';
   }
@@ -196,10 +198,10 @@ export function createHUD(elements) {
     ctx.fillText('PITCH / BANK', cx, hy + hh - 10);
 
     // RPM dial
-    drawDial(240, 118, 62, 'RPM', 1500 + state.throttle * 1500, 2800, amber);
+    drawDial(240, 112, 56, 'RPM', 1500 + state.throttle * 1500, 2800, amber);
 
     // fuel gauge
-    drawDial(372, 118, 62, 'FUEL', state.fuel, 100, state.fuel < 18 ? red : amber);
+    drawDial(372, 112, 56, 'FUEL', state.fuel, 100, state.fuel < 18 ? red : amber);
 
     // compass rose
     const cc = 240;
@@ -212,7 +214,8 @@ export function createHUD(elements) {
     ctx.fillStyle = dim;
     ctx.font = '600 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('HDG', cc, cy2 - rr - 8);
+    ctx.textAlign = 'center';
+    ctx.fillText('HDG', cc - rr - 26, cy2 + 4);
     const heading = headingOf(state);
     ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].forEach((name, i) => {
       const a = (i / 8) * Math.PI * 2 - heading * (Math.PI / 180) - Math.PI / 2;
@@ -237,7 +240,7 @@ export function createHUD(elements) {
     // annunciator lamps
     const lamps = [
       ['FUEL', state.fuel < 18],
-      ['STALL', state.airSpeed < 26 && !state.onGround],
+      ['STALL', (state.airSpeed > 0 ? state.airSpeed : state.velocity.length()) < 26 && !state.onGround],
       ['GEAR', state.onGround],
       ['ENGINE', state.engineOut],
     ];

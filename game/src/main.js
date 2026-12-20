@@ -414,8 +414,8 @@ const SHOTS = {
     },
     rings: {
       index: 0,
-      position: [150, 140, -120],
-      yaw: yawTo(-95 - 150, 6 + 120),
+      position: [178, 152, -178],
+      yaw: yawTo(-95 - 178, 6 + 178),
       pitch: -0.02,
       speed: 52,
       throttle: 0.8,
@@ -424,12 +424,12 @@ const SHOTS = {
     },
     drop: {
       index: 1,
-      position: [85, 260, 300],
+      position: [85, 38, 288],
       yaw: yawTo(0, 1),
       pitch: 0,
       speed: 46,
       throttle: 0.55,
-      camera: 'dropcam',
+      camera: 'chase',
       freeze: true,
     },
   };
@@ -484,7 +484,7 @@ function startShot(name) {
     sortie.crate.active = true;
     sortie.crate.landed = false;
     const crateGround = world.heightAt(85, 334);
-    sortie.crate.position.set(85, Math.max(226, crateGround + 14), 334);
+    sortie.crate.position.set(85, Math.max(24, crateGround + 14), 334);
     sortie.crate.velocity.set(0, -3, 0);
     sortie.crate.angular.set(0.8, 1.4, 0.6);
     const mesh = plane.crate;
@@ -496,7 +496,7 @@ function startShot(name) {
   }
   document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
   setHudVisible(true);
-  hud.setSubtitle(sortie.def.hint, 5000);
+  hud.setSubtitle(name === 'drop' ? 'CRATE DOWN · WATCH IT LAND' : sortie.def.hint, 5000);
   document.body.dataset.phase = 'shot:' + name;
 }
 
